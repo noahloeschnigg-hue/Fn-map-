@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Cash Flyer – Spielgeld-Edition</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #0d1321; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #fff; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  #wrap { position: relative; width: 100%; max-width: 480px; height: 100%; max-height: 860px; margin: 0 auto; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #hud { position: absolute; top: 0; left: 0; right: 0; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
+  .pill { background: rgba(0,0,0,.45); border-radius: 999px; padding: 6px 12px; font-weight: 700; font-size: 15px; }
+  #mult { position: absolute; top: 54px; left: 0; right: 0; text-align: center; pointer-events: none; }
+  #multVal { font-size: 46px; font-weight: 900; text-shadow: 0 3px 0 rgba(0,0,0,.35); }
+  #winVal { font-size: 18px; font-weight: 700; color: #9effa8; text-shadow: 0 2px 0 rgba(0,0,0,.4); }
+  #cashout { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); padding: 16px 34px; font-size: 20px; font-weight: 900; border: none; border-radius: 16px; background: linear-gradient(#3ee07a, #1fa955); color: #05250f; box-shadow: 0 6px 0 #127a3a; cursor: pointer; display: none; }
+  #cashout:active { transform: translateX(-50%) translateY(4px); box-shadow: 0 2px 0 #127a3a; }
+  .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8,12,24,.72); }
+  .card { background: #17213a; border: 2px solid #2b3a60; border-radius: 20px; padding: 22px; width: 88%; max-width: 360px; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  .card h1 { font-size: 28px; margin-bottom: 4px; }
+  .card h2 { font-size: 24px; margin-bottom: 8px; }
+  .sub { color: #a8b3cf; font-size: 13px; margin-bottom: 14px; }
+  .bal { font-size: 22px; font-weight: 800; margin: 8px 0 14px; color: #ffd84a; }
+  .betrow { display: flex; gap: 6px; justify-content: center; margin-bottom: 10px; flex-wrap: wrap; }
+  .betrow button { flex: 1; min-width: 52px; padding: 8px 0; border-radius: 10px; border: 1px solid #3a4a75; background: #22305218; color: #fff; font-weight: 700; cursor: pointer; background: #24325a; }
+  .betrow button:hover { background: #2f4175; }
+  input[type=number] { width: 100%; padding: 12px; font-size: 20px; font-weight: 800; text-align: center; border-radius: 12px; border: 2px solid #3a4a75; background: #0e1628; color: #fff; margin-bottom: 10px; }
+  .big { width: 100%; padding: 14px; font-size: 20px; font-weight: 900; border: none; border-radius: 14px; background: linear-gradient(#ffd84a, #f0a818); color: #3a2400; box-shadow: 0 5px 0 #b37800; cursor: pointer; margin-top: 4px; }
+  .big:disabled { opacity: .45; cursor: not-allowed; }
+  .small { margin-top: 12px; background: none; border: none; color: #7f8bad; text-decoration: underline; cursor: pointer; font-size: 13px; }
+  .err { color: #ff7b7b; font-size: 13px; min-height: 18px; }
+  .hidden { display: none !important; }
+  .resultWin { color: #6dff95; }
+  .resultLose { color: #ff6b6b; }
+  .table { font-size: 12px; color: #a8b3cf; margin-top: 10px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c"></canvas>
+
+  <div id="hud">
+    <div class="pill" id="balHud">💰 100,00 €</div>
+    <div class="pill" id="pipesHud">🏁 0</div>
+  </div>
+
+  <div id="mult" class="hidden">
+    <div id="multVal">1.00x</div>
+    <div id="winVal">Gewinn: 0,00 €</div>
+  </div>
+
+  <button id="cashout">💸 AUSCASHEN</button>
+
+  <!-- Start / Einsatz -->
+  <div class="overlay" id="startScreen">
+    <div class="card">
+      <h1>💸 Cash Flyer</h1>
+      <div class="sub">Spielgeld – kein echtes Geld!<br>Tippen / Leertaste = fliegen · C = auscashen</div>
+      <div>Guthaben</div>
+      <div class="bal" id="balStart">100,00 €</div>
+      <input type="number" id="betInput" min="1" step="1" value="10">
+      <div class="betrow">
+        <button data-b="1">1 €</button>
+        <button data-b="5">5 €</button>
+        <button data-b="10">10 €</button>
+        <button data-b="25">25 €</button>
+        <button data-b="half">½</button>
+        <button data-b="max">MAX</button>
+      </div>
+      <div class="err" id="err"></div>
+      <button class="big" id="playBtn">▶ EINSETZEN &amp; STARTEN</button>
+      <div class="table">Jedes Hindernis erhöht deinen Multiplikator.<br>Je weiter du kommst, desto schneller &amp; enger wird es.<br>Crash = Einsatz weg. Auscashen geht jederzeit.</div>
+      <button class="small" id="resetBtn">Guthaben auf 100 € zurücksetzen</button>
+    </div>
+  </div>
+
+  <!-- Ergebnis -->
+  <div class="overlay hidden" id="endScreen">
+    <div class="card">
+      <h2 id="endTitle">💥 Crash!</h2>
+      <div class="sub" id="endText"></div>
+      <div>Guthaben</div>
+      <div class="bal" id="balEnd">100,00 €</div>
+      <button class="big" id="againBtn">NOCHMAL</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const START_BALANCE = 100;
+  const KEY = 'cashflyer_balance';
+
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const $ = id => document.getElementById(id);
+
+  // ---------- Guthaben ----------
+  let balance = parseFloat(localStorage.getItem(KEY));
+  if (!isFinite(balance)) balance = START_BALANCE;
+  const eur = v => v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  function saveBalance() { localStorage.setItem(KEY, balance.toFixed(2)); updateBalanceUI(); }
+  function updateBalanceUI() {
+    $('balHud').textContent = '💰 ' + eur(balance);
+    $('balStart').textContent = eur(balance);
+    $('balEnd').textContent = eur(balance);
+  }
+
+  // ---------- Canvas ----------
+  let W, H, DPR;
+  function resize() {
+    const r = $('wrap').getBoundingClientRect();
+    DPR = window.devicePixelRatio || 1;
+    W = r.width; H = r.height;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------- Spielzustand ----------
+  const GROUND = 70;
+  let state = 'menu'; // menu | ready | playing | dead | cashed
+  let bet = 0, multiplier = 1, passed = 0;
+  let player, pipes, particles, floatTexts, distSinceSpawn, groundOff, bgOff, t;
+
+  function difficulty() {
+    // Steigt mit jeder durchflogenen Röhre
+    const d = passed;
+    return {
+      speed: Math.min(2.6 + d * 0.11, 6.2),
+      gap: Math.max(185 - d * 3.2, 112),
+      spacing: Math.max(230 - d * 2.5, 170),
+      wobble: d >= 8 ? Math.min((d - 7) * 4, 55) : 0 // Röhren bewegen sich später auf und ab
+    };
+  }
+
+  // Multiplikator-Zuwachs pro Röhre: wird mit der Zeit größer (Belohnung fürs Risiko)
+  function stepMultiplier() {
+    multiplier *= 1.12 + Math.min(passed * 0.004, 0.12);
+    multiplier = Math.round(multiplier * 100) / 100;
+  }
+
+  function reset() {
+    player = { x: W * 0.28, y: H * 0.42, vy: 0, r: 17, rot: 0 };
+    pipes = []; particles = []; floatTexts = [];
+    distSinceSpawn = 9999; groundOff = 0; t = 0;
+    multiplier = 1; passed = 0;
+  }
+
+  function spawnPipe() {
+    const d = difficulty();
+    const margin = 60;
+    const minY = margin + d.gap / 2;
+    const maxY = H - GROUND - margin - d.gap / 2;
+    const cy = minY + Math.random() * Math.max(0, maxY - minY);
+    pipes.push({ x: W + 40, w: 66, cy, baseCy: cy, gap: d.gap, wob: d.wobble, phase: Math.random() * Math.PI * 2, scored: false });
+  }
+
+  // ---------- Eingabe ----------
+  function flap() {
+    if (state === 'ready') { state = 'playing'; }
+    if (state === 'playing') {
+      player.vy = -7.6;
+      for (let i = 0; i < 4; i++) particles.push({ x: player.x - 12, y: player.y + 6, vx: -1 - Math.random() * 2, vy: Math.random() * 2, life: 25, c: '#ffe680' });
+    }
+  }
+  function onPress(e) {
+    if (e.target.closest('button, input, .card')) return;
+    e.preventDefault();
+    flap();
+  }
+  $('wrap').addEventListener('pointerdown', onPress);
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space' || e.code === 'ArrowUp') {
+      if (state === 'ready' || state === 'playing') { e.preventDefault(); flap(); }
+    } else if (e.code === 'KeyC') {
+      cashOut();
+    } else if (e.code === 'Enter' && state === 'menu') {
+      startRound();
+    }
+  });
+
+  // ---------- Einsatz-UI ----------
+  document.querySelectorAll('.betrow button').forEach(b => b.addEventListener('click', () => {
+    const v = b.dataset.b;
+    let val;
+    if (v === 'max') val = Math.floor(balance * 100) / 100;
+    else if (v === 'half') val = Math.floor(balance * 50) / 100;
+    else val = +v;
+    $('betInput').value = val;
+    $('err').textContent = '';
+  }));
+
+  function startRound() {
+    const val = Math.round(parseFloat($('betInput').value) * 100) / 100;
+    if (!isFinite(val) || val <= 0) { $('err').textContent = 'Bitte gültigen Einsatz eingeben.'; return; }
+    if (val > balance + 1e-9) { $('err').textContent = 'Nicht genug Guthaben.'; return; }
+    $('err').textContent = '';
+    bet = val;
+    balance = Math.round((balance - bet) * 100) / 100;
+    saveBalance();
+    reset();
+    state = 'ready';
+    $('startScreen').classList.add('hidden');
+    $('endScreen').classList.add('hidden');
+    $('mult').classList.remove('hidden');
+    $('cashout').style.display = 'block';
+    updateRoundUI();
+  }
+  $('playBtn').addEventListener('click', startRound);
+  $('againBtn').addEventListener('click', showMenu);
+  $('resetBtn').addEventListener('click', () => { balance = START_BALANCE; saveBalance(); $('betInput').value = 10; });
+
+  function showMenu() {
+    state = 'menu';
+    $('endScreen').classList.add('hidden');
+    $('startScreen').classList.remove('hidden');
+    $('mult').classList.add('hidden');
+    $('cashout').style.display = 'none';
+    if (balance < 1) $('err').textContent = 'Pleite! Setze dein Guthaben unten zurück.';
+    if (+$('betInput').value > balance) $('betInput').value = Math.floor(balance * 100) / 100;
+    updateBalanceUI();
+  }
+
+  function cashOut() {
+    if (state !== 'ready' && state !== 'playing') return;
+    const win = Math.round(bet * multiplier * 100) / 100;
+    balance = Math.round((balance + win) * 100) / 100;
+    saveBalance();
+    state = 'cashed';
+    $('cashout').style.display = 'none';
+    for (let i = 0; i < 40; i++) particles.push({ x: player.x, y: player.y, vx: (Math.random() - .5) * 9, vy: (Math.random() - .5) * 9, life: 50, c: Math.random() < .5 ? '#ffd84a' : '#6dff95' });
+    const profit = win - bet;
+    $('endTitle').innerHTML = '<span class="resultWin">💸 Ausgecasht!</span>';
+    $('endText').innerHTML = `${passed} Hindernisse · ${multiplier.toFixed(2)}x<br>Einsatz ${eur(bet)} → Auszahlung <b>${eur(win)}</b><br>${profit >= 0 ? 'Gewinn' : 'Verlust'}: ${eur(profit)}`;
+    setTimeout(() => $('endScreen').classList.remove('hidden'), 700);
+  }
+  $('cashout').addEventListener('click', e => { e.stopPropagation(); cashOut(); });
+
+  function die() {
+    if (state !== 'playing') return;
+    state = 'dead';
+    $('cashout').style.display = 'none';
+    for (let i = 0; i < 30; i++) particles.push({ x: player.x, y: player.y, vx: (Math.random() - .5) * 8, vy: (Math.random() - .5) * 8, life: 45, c: '#ff6b6b' });
+    $('endTitle').innerHTML = '<span class="resultLose">💥 Crash!</span>';
+    $('endText').innerHTML = `${passed} Hindernisse · ${multiplier.toFixed(2)}x<br>Hättest du ausgecasht: ${eur(bet * multiplier)}<br>Einsatz verloren: <b>${eur(bet)}</b>`;
+    setTimeout(() => $('endScreen').classList.remove('hidden'), 900);
+  }
+
+  function updateRoundUI() {
+    $('multVal').textContent = multiplier.toFixed(2) + 'x';
+    $('multVal').style.color = multiplier < 2 ? '#fff' : multiplier < 5 ? '#ffd84a' : multiplier < 15 ? '#ff9f43' : '#ff5ec4';
+    $('winVal').textContent = 'Auszahlung: ' + eur(bet * multiplier);
+    $('pipesHud').textContent = '🏁 ' + passed;
+    $('cashout').textContent = '💸 AUSCASHEN ' + eur(bet * multiplier);
+  }
+
+  // ---------- Update ----------
+  function update(dt) {
+    t += dt;
+    const d = difficulty();
+    const moving = state === 'playing' || state === 'ready' || state === 'menu';
+    if (moving) { groundOff = (groundOff + d.speed * dt) % 40; bgOff += 0.3 * dt; }
+
+    if (state === 'ready' || state === 'menu') {
+      if (player) player.y = H * 0.42 + Math.sin(t * 0.08) * 8;
+    }
+
+    if (state === 'playing') {
+      player.vy += 0.42 * dt;
+      player.vy = Math.min(player.vy, 11);
+      player.y += player.vy * dt;
+      player.rot = Math.max(-0.5, Math.min(1.2, player.vy * 0.08));
+
+      distSinceSpawn += d.speed * dt;
+      if (distSinceSpawn >= d.spacing) { spawnPipe(); distSinceSpawn = 0; }
+
+      for (const p of pipes) {
+        p.x -= d.speed * dt;
+        if (p.wob) {
+          p.cy = p.baseCy + Math.sin(t * 0.035 + p.phase) * p.wob;
+          p.cy = Math.max(40 + p.gap / 2, Math.min(H - GROUND - 40 - p.gap / 2, p.cy));
+        }
+        if (!p.scored && p.x + p.w < player.x - player.r) {
+          p.scored = true;
+          passed++;
+          stepMultiplier();
+          floatTexts.push({ x: player.x, y: player.y - 30, txt: multiplier.toFixed(2) + 'x', life: 50 });
+          updateRoundUI();
+        }
+        // Kollision (Kreis vs. Rechtecke)
+        const r = player.r - 3;
+        if (player.x + r > p.x && player.x - r < p.x + p.w) {
+          if (player.y - r < p.cy - p.gap / 2 || player.y + r > p.cy + p.gap / 2) die();
+        }
+      }
+      pipes = pipes.filter(p => p.x + p.w > -10);
+
+      if (player.y + player.r > H - GROUND) { player.y = H - GROUND - player.r; die(); }
+      if (player.y - player.r < 0) { player.y = player.r; player.vy = 0; }
+    } else if (state === 'dead') {
+      player.vy += 0.5 * dt;
+      player.y = Math.min(player.y + player.vy * dt, H - GROUND - player.r);
+      player.rot = Math.min(player.rot + 0.08 * dt, 1.5);
+    } else if (state === 'cashed') {
+      player.y -= 3 * dt; player.x += 3 * dt;
+    }
+
+    for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 0.15 * dt; p.life -= dt; }
+    particles = particles.filter(p => p.life > 0);
+    for (const f of floatTexts) { f.y -= 1 * dt; f.life -= dt; }
+    floatTexts = floatTexts.filter(f => f.life > 0);
+  }
+
+  // ---------- Zeichnen ----------
+  bgOff = 0;
+  function drawBackground() {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    const danger = Math.min(passed / 30, 1);
+    g.addColorStop(0, `rgb(${20 + danger * 60},${30 - danger * 10},${70 - danger * 20})`);
+    g.addColorStop(1, `rgb(${60 + danger * 90},${40 + danger * 10},${110 - danger * 40})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // Sterne / Münzen im Hintergrund
+    ctx.fillStyle = 'rgba(255,255,255,.5)';
+    for (let i = 0; i < 40; i++) {
+      const x = ((i * 97 - bgOff * (0.5 + (i % 3) * 0.3)) % W + W) % W;
+      const y = (i * 53) % (H - GROUND - 40);
+      ctx.fillRect(x, y, 2, 2);
+    }
+    // Skyline
+    ctx.fillStyle = 'rgba(10,15,35,.55)';
+    for (let i = 0; i < 14; i++) {
+      const bw = 40 + (i * 37) % 30, bh = 60 + (i * 71) % 110;
+      const x = ((i * 55 - bgOff * 2) % (W + 100) + W + 100) % (W + 100) - 60;
+      ctx.fillRect(x, H - GROUND - bh, bw, bh);
+    }
+  }
+
+  function drawPipe(p) {
+    const top = p.cy - p.gap / 2, bot = p.cy + p.gap / 2;
+    const grad = ctx.createLinearGradient(p.x, 0, p.x + p.w, 0);
+    grad.addColorStop(0, '#5a2fa8'); grad.addColorStop(.5, '#8f5cf0'); grad.addColorStop(1, '#4a248c');
+    ctx.fillStyle = grad;
+    ctx.fillRect(p.x, 0, p.w, top);
+    ctx.fillRect(p.x, bot, p.w, H - GROUND - bot);
+    // Kappen
+    ctx.fillStyle = '#ffd84a';
+    ctx.fillRect(p.x - 5, top - 18, p.w + 10, 18);
+    ctx.fillRect(p.x - 5, bot, p.w + 10, 18);
+    ctx.fillStyle = '#b37800';
+    ctx.fillRect(p.x - 5, top - 4, p.w + 10, 4);
+    ctx.fillRect(p.x - 5, bot + 14, p.w + 10, 4);
+    // €-Zeichen
+    ctx.fillStyle = 'rgba(255,255,255,.18)';
+    ctx.font = 'bold 28px system-ui'; ctx.textAlign = 'center';
+    if (top > 60) ctx.fillText('€', p.x + p.w / 2, top - 35);
+    if (H - GROUND - bot > 60) ctx.fillText('€', p.x + p.w / 2, bot + 55);
+  }
+
+  function drawGround() {
+    ctx.fillStyle = '#2b1f12'; ctx.fillRect(0, H - GROUND, W, GROUND);
+    ctx.fillStyle = '#3ee07a'; ctx.fillRect(0, H - GROUND, W, 10);
+    ctx.fillStyle = '#1fa955';
+    for (let x = -groundOff; x < W; x += 40) ctx.fillRect(x, H - GROUND + 10, 20, 6);
+  }
+
+  function drawPlayer() {
+    if (!player) return;
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.rotate(player.rot);
+    // Flügel (Geldschein)
+    const flapA = state === 'playing' ? Math.sin(t * 0.5) * 0.5 : 0;
+    ctx.save();
+    ctx.rotate(-0.3 + flapA);
+    ctx.fillStyle = '#7ed492'; ctx.fillRect(-26, -6, 20, 12);
+    ctx.strokeStyle = '#2f7a42'; ctx.lineWidth = 2; ctx.strokeRect(-26, -6, 20, 12);
+    ctx.restore();
+    // Münzkörper
+    ctx.beginPath(); ctx.arc(0, 0, player.r, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffd84a'; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = '#c98a00'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, player.r - 5, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(201,138,0,.6)'; ctx.lineWidth = 1.5; ctx.stroke();
+    // Gesicht
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(6, -5, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(7.5, -5, 2.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#c98a00'; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('€', -3, 5);
+    // Schnabel
+    ctx.fillStyle = '#ff8a3d';
+    ctx.beginPath(); ctx.moveTo(14, 1); ctx.lineTo(24, 4); ctx.lineTo(14, 8); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function draw() {
+    drawBackground();
+    if (pipes) pipes.forEach(drawPipe);
+    drawGround();
+    for (const p of particles || []) { ctx.globalAlpha = Math.max(0, p.life / 50); ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, 4, 4); }
+    ctx.globalAlpha = 1;
+    drawPlayer();
+    for (const f of floatTexts || []) {
+      ctx.globalAlpha = Math.max(0, f.life / 50);
+      ctx.fillStyle = '#9effa8'; ctx.font = 'bold 20px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText(f.txt, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+    if (state === 'ready') {
+      ctx.fillStyle = 'rgba(0,0,0,.45)';
+      ctx.fillRect(W / 2 - 130, H * 0.58, 260, 44);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 18px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('Tippen / Leertaste zum Fliegen', W / 2, H * 0.58 + 22);
+      ctx.textBaseline = 'alphabetic';
+    }
+  }
+
+  // ---------- Loop ----------
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min((now - last) / 16.667, 2.5);
+    last = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  reset();
+  updateBalanceUI();
+  showMenu();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
