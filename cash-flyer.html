@@ -42,7 +42,10 @@
 
   <div id="hud">
     <div class="pill" id="balHud">💰 100,00 €</div>
-    <div class="pill" id="pipesHud">🏁 0</div>
+    <div style="display:flex;gap:6px;align-items:center">
+      <button class="pill" id="muteBtn" style="pointer-events:auto;border:none;color:#fff;cursor:pointer">🔊</button>
+      <div class="pill" id="pipesHud">🏁 0</div>
+    </div>
   </div>
 
   <div id="mult" class="hidden">
@@ -158,11 +161,64 @@
     pipes.push({ x: W + 40, w: 66, cy, baseCy: cy, gap: d.gap, wob: d.wobble, phase: Math.random() * Math.PI * 2, scored: false });
   }
 
+  // ---------- Sound: "Huss!" bei jedem Sprung ----------
+  let actx = null, muted = localStorage.getItem('cashflyer_muted') === '1';
+  $('muteBtn').textContent = muted ? '🔇' : '🔊';
+  $('muteBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    muted = !muted;
+    localStorage.setItem('cashflyer_muted', muted ? '1' : '0');
+    $('muteBtn').textContent = muted ? '🔇' : '🔊';
+  });
+  let noiseBuf = null;
+  function audio() {
+    if (!actx) {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      noiseBuf = actx.createBuffer(1, actx.sampleRate * 0.6, actx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+  function noise(ac, t0, dur, type, freq, q, peak, attack) {
+    const src = ac.createBufferSource(); src.buffer = noiseBuf;
+    const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(peak, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f).connect(g).connect(ac.destination);
+    src.start(t0, Math.random() * 0.2, dur + 0.05);
+  }
+  function playHuss() {
+    if (muted) return;
+    const ac = audio();
+    const t0 = ac.currentTime + 0.005;
+    const p = 0.9 + Math.random() * 0.25; // leicht variieren, damit es nicht monoton klingt
+    // "H" – kurzer, hauchiger Atemstoß
+    noise(ac, t0, 0.09, 'bandpass', 1400 * p, 0.8, 0.55, 0.008);
+    // "U" – kurzer, tiefer Stimmton
+    const o = ac.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(170 * p, t0 + 0.02);
+    o.frequency.exponentialRampToValueAtTime(120 * p, t0 + 0.13);
+    const fo = ac.createBiquadFilter(); fo.type = 'bandpass'; fo.frequency.value = 520 * p; fo.Q.value = 3;
+    const go = ac.createGain();
+    go.gain.setValueAtTime(0.0001, t0 + 0.02);
+    go.gain.exponentialRampToValueAtTime(0.45, t0 + 0.04);
+    go.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.14);
+    o.connect(fo).connect(go).connect(ac.destination);
+    o.start(t0 + 0.02); o.stop(t0 + 0.16);
+    // "SS" – zischendes Ende
+    noise(ac, t0 + 0.09, 0.2, 'highpass', 4500, 0.7, 0.4, 0.02);
+  }
+
   // ---------- Eingabe ----------
   function flap() {
     if (state === 'ready') { state = 'playing'; }
     if (state === 'playing') {
       player.vy = -7.6;
+      playHuss();
       for (let i = 0; i < 4; i++) particles.push({ x: player.x - 12, y: player.y + 6, vx: -1 - Math.random() * 2, vy: Math.random() * 2, life: 25, c: '#ffe680' });
     }
   }
