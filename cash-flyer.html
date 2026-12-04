@@ -161,7 +161,7 @@
     pipes.push({ x: W + 40, w: 66, cy, baseCy: cy, gap: d.gap, wob: d.wobble, phase: Math.random() * Math.PI * 2, scored: false });
   }
 
-  // ---------- Sound: "Huss!" bei jedem Sprung ----------
+  // ---------- Sound: "Ka-ching!" bei jedem Sprung ----------
   let actx = null, muted = localStorage.getItem('cashflyer_muted') === '1';
   $('muteBtn').textContent = muted ? '🔇' : '🔊';
   $('muteBtn').addEventListener('click', e => {
@@ -191,26 +191,30 @@
     src.connect(f).connect(g).connect(ac.destination);
     src.start(t0, Math.random() * 0.2, dur + 0.05);
   }
-  function playHuss() {
+  // "Ka-ching!" wie bei einer Registrierkasse
+  function playKaching() {
     if (muted) return;
     const ac = audio();
     const t0 = ac.currentTime + 0.005;
-    const p = 0.9 + Math.random() * 0.25; // leicht variieren, damit es nicht monoton klingt
-    // "H" – kurzer, hauchiger Atemstoß
-    noise(ac, t0, 0.09, 'bandpass', 1400 * p, 0.8, 0.55, 0.008);
-    // "U" – kurzer, tiefer Stimmton
-    const o = ac.createOscillator(); o.type = 'sawtooth';
-    o.frequency.setValueAtTime(170 * p, t0 + 0.02);
-    o.frequency.exponentialRampToValueAtTime(120 * p, t0 + 0.13);
-    const fo = ac.createBiquadFilter(); fo.type = 'bandpass'; fo.frequency.value = 520 * p; fo.Q.value = 3;
-    const go = ac.createGain();
-    go.gain.setValueAtTime(0.0001, t0 + 0.02);
-    go.gain.exponentialRampToValueAtTime(0.45, t0 + 0.04);
-    go.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.14);
-    o.connect(fo).connect(go).connect(ac.destination);
-    o.start(t0 + 0.02); o.stop(t0 + 0.16);
-    // "SS" – zischendes Ende
-    noise(ac, t0 + 0.09, 0.2, 'highpass', 4500, 0.7, 0.4, 0.02);
+    const p = 0.97 + Math.random() * 0.06;
+    // "Ka" – mechanisches Klacken der Kassenschublade
+    noise(ac, t0, 0.05, 'bandpass', 2500, 1.2, 0.6, 0.002);
+    noise(ac, t0 + 0.045, 0.04, 'bandpass', 1800, 1.5, 0.4, 0.002);
+    // "Ching" – helle Glocke aus mehreren Obertönen
+    const tc = t0 + 0.08;
+    const partials = [[2093, 0.22], [2637, 0.16], [3136, 0.14], [4186, 0.09], [5274, 0.05]];
+    for (const [f, vol] of partials) {
+      const o = ac.createOscillator(); o.type = 'sine';
+      o.frequency.value = f * p;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, tc);
+      g.gain.exponentialRampToValueAtTime(vol, tc + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, tc + 0.45 * (2093 / f) + 0.12);
+      o.connect(g).connect(ac.destination);
+      o.start(tc); o.stop(tc + 0.6);
+    }
+    // metallischer Anschlag
+    noise(ac, tc, 0.05, 'highpass', 6000, 0.7, 0.25, 0.002);
   }
 
   // ---------- Eingabe ----------
@@ -218,7 +222,7 @@
     if (state === 'ready') { state = 'playing'; }
     if (state === 'playing') {
       player.vy = -7.6;
-      playHuss();
+      playKaching();
       for (let i = 0; i < 4; i++) particles.push({ x: player.x - 12, y: player.y + 6, vx: -1 - Math.random() * 2, vy: Math.random() * 2, life: 25, c: '#ffe680' });
     }
   }
