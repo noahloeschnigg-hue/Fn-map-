@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Cash Tower – Spielgeld-Edition</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #0d1321; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #fff; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  #wrap { position: relative; width: 100%; max-width: 480px; height: 100%; max-height: 860px; margin: 0 auto; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #hud { position: absolute; top: 0; left: 0; right: 0; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
+  .pill { background: rgba(0,0,0,.45); border-radius: 999px; padding: 6px 12px; font-weight: 700; font-size: 15px; }
+  #mult { position: absolute; top: 54px; left: 0; right: 0; text-align: center; pointer-events: none; }
+  #multVal { font-size: 46px; font-weight: 900; text-shadow: 0 3px 0 rgba(0,0,0,.35); }
+  #winVal { font-size: 18px; font-weight: 700; color: #9effa8; text-shadow: 0 2px 0 rgba(0,0,0,.4); }
+  #cashout { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); padding: 16px 34px; font-size: 20px; font-weight: 900; border: none; border-radius: 16px; background: linear-gradient(#3ee07a, #1fa955); color: #05250f; box-shadow: 0 6px 0 #127a3a; cursor: pointer; display: none; white-space: nowrap; }
+  #cashout:active { transform: translateX(-50%) translateY(4px); box-shadow: 0 2px 0 #127a3a; }
+  .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8,12,24,.72); }
+  .card { background: #17213a; border: 2px solid #2b3a60; border-radius: 20px; padding: 22px; width: 88%; max-width: 360px; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  .card h1 { font-size: 28px; margin-bottom: 4px; }
+  .card h2 { font-size: 24px; margin-bottom: 8px; }
+  .sub { color: #a8b3cf; font-size: 13px; margin-bottom: 14px; }
+  .bal { font-size: 22px; font-weight: 800; margin: 8px 0 14px; color: #ffd84a; }
+  .betrow { display: flex; gap: 6px; justify-content: center; margin-bottom: 10px; flex-wrap: wrap; }
+  .betrow button { flex: 1; min-width: 52px; padding: 8px 0; border-radius: 10px; border: 1px solid #3a4a75; color: #fff; font-weight: 700; cursor: pointer; background: #24325a; }
+  .betrow button:hover { background: #2f4175; }
+  input[type=number] { width: 100%; padding: 12px; font-size: 20px; font-weight: 800; text-align: center; border-radius: 12px; border: 2px solid #3a4a75; background: #0e1628; color: #fff; margin-bottom: 10px; }
+  .big { width: 100%; padding: 14px; font-size: 20px; font-weight: 900; border: none; border-radius: 14px; background: linear-gradient(#ffd84a, #f0a818); color: #3a2400; box-shadow: 0 5px 0 #b37800; cursor: pointer; margin-top: 4px; }
+  .small { margin-top: 12px; background: none; border: none; color: #7f8bad; text-decoration: underline; cursor: pointer; font-size: 13px; }
+  .err { color: #ff7b7b; font-size: 13px; min-height: 18px; }
+  .hidden { display: none !important; }
+  .resultWin { color: #6dff95; }
+  .resultLose { color: #ff6b6b; }
+  .table { font-size: 12px; color: #a8b3cf; margin-top: 10px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c"></canvas>
+
+  <div id="hud">
+    <div class="pill" id="balHud">💰 100,00 €</div>
+    <div style="display:flex;gap:6px;align-items:center">
+      <button class="pill" id="muteBtn" style="pointer-events:auto;border:none;color:#fff;cursor:pointer">🔊</button>
+      <div class="pill" id="heightHud">🧱 0</div>
+    </div>
+  </div>
+
+  <div id="mult" class="hidden">
+    <div id="multVal">1.00x</div>
+    <div id="winVal">Auszahlung: 0,00 €</div>
+  </div>
+
+  <button id="cashout">💸 AUSCASHEN</button>
+
+  <div class="overlay" id="startScreen">
+    <div class="card">
+      <h1>🏦 Cash Tower</h1>
+      <div class="sub">Spielgeld – kein echtes Geld!<br>Tippen / Leertaste = Goldbarren ablegen · C = auscashen</div>
+      <div>Guthaben</div>
+      <div class="bal" id="balStart">100,00 €</div>
+      <input type="number" id="betInput" min="1" step="1" value="10">
+      <div class="betrow">
+        <button data-b="1">1 €</button>
+        <button data-b="5">5 €</button>
+        <button data-b="10">10 €</button>
+        <button data-b="25">25 €</button>
+        <button data-b="half">½</button>
+        <button data-b="max">MAX</button>
+      </div>
+      <div class="err" id="err"></div>
+      <button class="big" id="playBtn">▶ EINSETZEN &amp; STARTEN</button>
+      <div class="table">Jeder gestapelte Barren erhöht deinen Multiplikator.<br>Was übersteht, wird abgeschnitten – der Turm wird schmaler.<br>Die Barren werden immer schneller.<br>Danebengelegt = Einsatz weg. Auscashen geht jederzeit.<br>Perfekt gelegt = Bonus ✨</div>
+      <button class="small" id="resetBtn">Guthaben auf 100 € zurücksetzen</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="endScreen">
+    <div class="card">
+      <h2 id="endTitle">💥 Daneben!</h2>
+      <div class="sub" id="endText"></div>
+      <div>Guthaben</div>
+      <div class="bal" id="balEnd">100,00 €</div>
+      <button class="big" id="againBtn">NOCHMAL</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const START_BALANCE = 100;
+  const KEY = 'cashflyer_balance'; // gleiches Spielgeld-Konto wie Cash Flyer
+
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const $ = id => document.getElementById(id);
+
+  // ---------- Guthaben ----------
+  let balance = parseFloat(localStorage.getItem(KEY));
+  if (!isFinite(balance)) balance = START_BALANCE;
+  const eur = v => v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  function saveBalance() { localStorage.setItem(KEY, balance.toFixed(2)); updateBalanceUI(); }
+  function updateBalanceUI() {
+    $('balHud').textContent = '💰 ' + eur(balance);
+    $('balStart').textContent = eur(balance);
+    $('balEnd').textContent = eur(balance);
+  }
+
+  // ---------- Canvas ----------
+  let W, H, DPR;
+  function resize() {
+    const r = $('wrap').getBoundingClientRect();
+    DPR = window.devicePixelRatio || 1;
+    W = r.width; H = r.height;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------- Sound ----------
+  let actx = null, noiseBuf = null, muted = localStorage.getItem('cashflyer_muted') === '1';
+  $('muteBtn').textContent = muted ? '🔇' : '🔊';
+  $('muteBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    muted = !muted;
+    localStorage.setItem('cashflyer_muted', muted ? '1' : '0');
+    $('muteBtn').textContent = muted ? '🔇' : '🔊';
+  });
+  function audio() {
+    if (!actx) {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      noiseBuf = actx.createBuffer(1, actx.sampleRate * 0.6, actx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+  function noise(ac, t0, dur, type, freq, q, peak, attack) {
+    const src = ac.createBufferSource(); src.buffer = noiseBuf;
+    const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(peak, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f).connect(g).connect(ac.destination);
+    src.start(t0, Math.random() * 0.2, dur + 0.05);
+  }
+  // "Ka-ching!" wie bei einer Registrierkasse; bei perfektem Treffer etwas höher
+  function playKaching(perfect) {
+    if (muted) return;
+    const ac = audio();
+    const t0 = ac.currentTime + 0.005;
+    const p = (perfect ? 1.2 : 0.97) + Math.random() * 0.06;
+    noise(ac, t0, 0.05, 'bandpass', 2500, 1.2, 0.6, 0.002);
+    noise(ac, t0 + 0.045, 0.04, 'bandpass', 1800, 1.5, 0.4, 0.002);
+    const tc = t0 + 0.08;
+    const partials = [[2093, 0.22], [2637, 0.16], [3136, 0.14], [4186, 0.09], [5274, 0.05]];
+    for (const [f, vol] of partials) {
+      const o = ac.createOscillator(); o.type = 'sine';
+      o.frequency.value = f * p;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, tc);
+      g.gain.exponentialRampToValueAtTime(vol, tc + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, tc + 0.45 * (2093 / f) + 0.12);
+      o.connect(g).connect(ac.destination);
+      o.start(tc); o.stop(tc + 0.6);
+    }
+    noise(ac, tc, 0.05, 'highpass', 6000, 0.7, 0.25, 0.002);
+  }
+  function playCrash() {
+    if (muted) return;
+    const ac = audio();
+    const t0 = ac.currentTime + 0.005;
+    noise(ac, t0, 0.35, 'lowpass', 600, 0.8, 0.7, 0.005);
+    const o = ac.createOscillator(); o.type = 'square';
+    o.frequency.setValueAtTime(220, t0); o.frequency.exponentialRampToValueAtTime(60, t0 + 0.4);
+    const g = ac.createGain(); g.gain.setValueAtTime(0.15, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.4);
+    o.connect(g).connect(ac.destination); o.start(t0); o.stop(t0 + 0.45);
+  }
+
+  // ---------- Spiel ----------
+  const BH = 34;          // Barrenhöhe
+  const BASE_W = 0.56;    // Startbreite relativ zur Canvasbreite
+  const PERFECT = 5;      // Toleranz für perfekten Treffer (px)
+  let state = 'menu';     // menu | playing | dead | cashed
+  let bet = 0, multiplier = 1, placed = 0, perfectStreak = 0;
+  let stack, mover, falling, particles, floatTexts, camY, camTarget, t, flash;
+
+  function speed() { return Math.min(2.4 + placed * 0.16, 9); }
+
+  function stepMultiplier(perfect) {
+    multiplier *= 1.10 + Math.min(placed * 0.004, 0.10) + (perfect ? 0.05 : 0);
+    multiplier = Math.round(multiplier * 100) / 100;
+  }
+
+  function reset() {
+    const w = W * BASE_W;
+    stack = [{ x: (W - w) / 2, w, y: 0 }]; // y = Ebene (0 = Fundament)
+    falling = []; particles = []; floatTexts = [];
+    camY = 0; camTarget = 0; t = 0; flash = 0;
+    multiplier = 1; placed = 0; perfectStreak = 0;
+    newMover();
+  }
+
+  function newMover() {
+    const top = stack[stack.length - 1];
+    const fromLeft = stack.length % 2 === 0;
+    mover = { x: fromLeft ? -top.w : W, w: top.w, y: stack.length, dir: fromLeft ? 1 : -1 };
+  }
+
+  // Bildschirm-Y einer Ebene
+  function screenY(level) { return H - 150 - level * BH + camY; }
+
+  function place() {
+    if (state !== 'playing') return;
+    const top = stack[stack.length - 1];
+    let left = Math.max(mover.x, top.x);
+    let right = Math.min(mover.x + mover.w, top.x + top.w);
+    let overlap = right - left;
+
+    if (overlap <= 0) {
+      falling.push({ x: mover.x, w: mover.w, y: screenY(mover.y), vy: 0, rot: 0, vr: mover.dir * 0.04, level: mover.y });
+      mover = null;
+      return lose();
+    }
+
+    let perfect = Math.abs(mover.x - top.x) <= PERFECT;
+    if (perfect) {
+      left = top.x; overlap = top.w;
+      perfectStreak++;
+      // ab 3 perfekten in Folge wächst der Turm wieder etwas
+      if (perfectStreak >= 3) {
+        const grow = Math.min(12, W * BASE_W - overlap);
+        if (grow > 0) { left -= grow / 2; overlap += grow; }
+      }
+      flash = 1;
+    } else {
+      perfectStreak = 0;
+      // abgeschnittenes Stück fällt herunter
+      if (mover.x < top.x) falling.push({ x: mover.x, w: top.x - mover.x, y: screenY(mover.y), vy: 0, rot: 0, vr: -0.03, level: mover.y });
+      else falling.push({ x: top.x + top.w, w: mover.x + mover.w - (top.x + top.w), y: screenY(mover.y), vy: 0, rot: 0, vr: 0.03, level: mover.y });
+    }
+
+    stack.push({ x: left, w: overlap, y: mover.y });
+    placed++;
+    stepMultiplier(perfect);
+    playKaching(perfect);
+    for (let i = 0; i < (perfect ? 24 : 10); i++) particles.push({ x: left + Math.random() * overlap, y: screenY(mover.y), vx: (Math.random() - .5) * 4, vy: -Math.random() * 4, life: 40, c: perfect ? '#fff7b0' : '#ffd84a' });
+    floatTexts.push({ x: W / 2, y: screenY(mover.y) - 20, txt: (perfect ? '✨ PERFEKT ' : '') + multiplier.toFixed(2) + 'x', life: 55, perfect });
+    if (stack.length > 6) camTarget = (stack.length - 6) * BH;
+    updateRoundUI();
+    newMover();
+  }
+
+  function onPress(e) {
+    if (e.target.closest('button, input, .card')) return;
+    e.preventDefault();
+    place();
+  }
+  $('wrap').addEventListener('pointerdown', onPress);
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space' || e.code === 'ArrowDown') {
+      if (state === 'playing') { e.preventDefault(); if (!e.repeat) place(); }
+    } else if (e.code === 'KeyC') {
+      cashOut();
+    } else if (e.code === 'Enter' && state === 'menu') {
+      startRound();
+    }
+  });
+
+  // ---------- Einsatz-UI ----------
+  document.querySelectorAll('.betrow button').forEach(b => b.addEventListener('click', () => {
+    const v = b.dataset.b;
+    let val;
+    if (v === 'max') val = Math.floor(balance * 100) / 100;
+    else if (v === 'half') val = Math.floor(balance * 50) / 100;
+    else val = +v;
+    $('betInput').value = val;
+    $('err').textContent = '';
+  }));
+
+  function startRound() {
+    const val = Math.round(parseFloat($('betInput').value) * 100) / 100;
+    if (!isFinite(val) || val <= 0) { $('err').textContent = 'Bitte gültigen Einsatz eingeben.'; return; }
+    if (val > balance + 1e-9) { $('err').textContent = 'Nicht genug Guthaben.'; return; }
+    $('err').textContent = '';
+    bet = val;
+    balance = Math.round((balance - bet) * 100) / 100;
+    saveBalance();
+    audio();
+    reset();
+    state = 'playing';
+    $('startScreen').classList.add('hidden');
+    $('endScreen').classList.add('hidden');
+    $('mult').classList.remove('hidden');
+    $('cashout').style.display = 'block';
+    updateRoundUI();
+  }
+  $('playBtn').addEventListener('click', startRound);
+  $('againBtn').addEventListener('click', showMenu);
+  $('resetBtn').addEventListener('click', () => { balance = START_BALANCE; saveBalance(); $('betInput').value = 10; $('err').textContent = ''; });
+
+  function showMenu() {
+    state = 'menu';
+    reset();
+    $('endScreen').classList.add('hidden');
+    $('startScreen').classList.remove('hidden');
+    $('mult').classList.add('hidden');
+    $('cashout').style.display = 'none';
+    if (balance < 1) $('err').textContent = 'Pleite! Setze dein Guthaben unten zurück.';
+    if (+$('betInput').value > balance) $('betInput').value = Math.floor(balance * 100) / 100;
+    updateBalanceUI();
+  }
+
+  function cashOut() {
+    if (state !== 'playing') return;
+    const win = Math.round(bet * multiplier * 100) / 100;
+    balance = Math.round((balance + win) * 100) / 100;
+    saveBalance();
+    state = 'cashed';
+    mover = null;
+    playKaching(true);
+    $('cashout').style.display = 'none';
+    for (let i = 0; i < 60; i++) particles.push({ x: W / 2 + (Math.random() - .5) * 120, y: screenY(stack.length - 1), vx: (Math.random() - .5) * 9, vy: -Math.random() * 9, life: 60, c: Math.random() < .5 ? '#ffd84a' : '#6dff95' });
+    const profit = win - bet;
+    $('endTitle').innerHTML = '<span class="resultWin">💸 Ausgecasht!</span>';
+    $('endText').innerHTML = `${placed} Barren · ${multiplier.toFixed(2)}x<br>Einsatz ${eur(bet)} → Auszahlung <b>${eur(win)}</b><br>${profit >= 0 ? 'Gewinn' : 'Verlust'}: ${eur(profit)}`;
+    setTimeout(() => $('endScreen').classList.remove('hidden'), 800);
+  }
+  $('cashout').addEventListener('click', e => { e.stopPropagation(); cashOut(); });
+
+  function lose() {
+    state = 'dead';
+    playCrash();
+    $('cashout').style.display = 'none';
+    $('endTitle').innerHTML = '<span class="resultLose">💥 Daneben!</span>';
+    $('endText').innerHTML = `${placed} Barren · ${multiplier.toFixed(2)}x<br>Hättest du ausgecasht: ${eur(bet * multiplier)}<br>Einsatz verloren: <b>${eur(bet)}</b>`;
+    setTimeout(() => $('endScreen').classList.remove('hidden'), 1000);
+  }
+
+  function updateRoundUI() {
+    $('multVal').textContent = multiplier.toFixed(2) + 'x';
+    $('multVal').style.color = multiplier < 2 ? '#fff' : multiplier < 5 ? '#ffd84a' : multiplier < 15 ? '#ff9f43' : '#ff5ec4';
+    $('winVal').textContent = 'Auszahlung: ' + eur(bet * multiplier);
+    $('heightHud').textContent = '🧱 ' + placed;
+    $('cashout').textContent = '💸 AUSCASHEN ' + eur(bet * multiplier);
+  }
+
+  // ---------- Update ----------
+  function update(dt) {
+    t += dt;
+    camY += (camTarget - camY) * Math.min(1, 0.12 * dt);
+    flash = Math.max(0, flash - 0.05 * dt);
+
+    if (mover && (state === 'playing' || state === 'menu')) {
+      const s = state === 'menu' ? 2.4 : speed();
+      mover.x += mover.dir * s * dt;
+      const minX = -mover.w * 0.6, maxX = W - mover.w * 0.4;
+      if (mover.x > maxX) { mover.x = maxX; mover.dir = -1; }
+      if (mover.x < minX) { mover.x = minX; mover.dir = 1; }
+    }
+
+    for (const f of falling) { f.vy += 0.5 * dt; f.y += f.vy * dt; f.rot += f.vr * dt; }
+    falling = falling.filter(f => f.y < H + 200);
+    for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 0.2 * dt; p.life -= dt; }
+    particles = particles.filter(p => p.life > 0);
+    for (const f of floatTexts) { f.y -= 0.8 * dt; f.life -= dt; }
+    floatTexts = floatTexts.filter(f => f.life > 0);
+  }
+
+  // ---------- Zeichnen ----------
+  function barColor(level) {
+    // Gold → Orange → Pink, je höher der Turm
+    const h = 48 - Math.min(level * 1.4, 80);
+    return { top: `hsl(${h},95%,70%)`, mid: `hsl(${h},90%,55%)`, dark: `hsl(${h},85%,35%)` };
+  }
+
+  function drawBar(x, y, w, level, alpha = 1) {
+    if (w <= 0) return;
+    const c = barColor(level);
+    ctx.globalAlpha = alpha;
+    const g = ctx.createLinearGradient(0, y, 0, y + BH);
+    g.addColorStop(0, c.top); g.addColorStop(.5, c.mid); g.addColorStop(1, c.dark);
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, BH - 2);
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    ctx.fillRect(x + 3, y + 3, Math.max(0, w - 6), 3);
+    ctx.strokeStyle = c.dark; ctx.lineWidth = 2;
+    ctx.strokeRect(x + 1, y + 1, w - 2, BH - 4);
+    if (w > 40) {
+      ctx.fillStyle = 'rgba(0,0,0,.22)';
+      ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('€', x + w / 2, y + BH / 2);
+      ctx.textBaseline = 'alphabetic';
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawBackground() {
+    const danger = Math.min(placed / 30, 1);
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, `rgb(${18 + danger * 70},${26 - danger * 6},${60 - danger * 15})`);
+    g.addColorStop(1, `rgb(${50 + danger * 100},${38 + danger * 8},${100 - danger * 35})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,255,255,.45)';
+    for (let i = 0; i < 50; i++) {
+      const x = (i * 97) % W;
+      const y = (((i * 61) + camY * (0.2 + (i % 3) * 0.1)) % H + H) % H;
+      ctx.fillRect(x, y, 2, 2);
+    }
+    if (flash > 0) { ctx.fillStyle = `rgba(255,247,176,${flash * 0.18})`; ctx.fillRect(0, 0, W, H); }
+  }
+
+  function draw() {
+    drawBackground();
+    // Tresor-Sockel
+    const baseY = screenY(0) + BH;
+    ctx.fillStyle = '#26324f'; ctx.fillRect(W * 0.1, baseY, W * 0.8, H - baseY + 10);
+    ctx.fillStyle = '#34446b'; ctx.fillRect(W * 0.1, baseY, W * 0.8, 8);
+
+    for (const b of stack) {
+      const y = screenY(b.y);
+      if (y > -BH && y < H) drawBar(b.x, y, b.w, b.y);
+    }
+    if (mover) drawBar(mover.x, screenY(mover.y), mover.w, mover.y);
+    for (const f of falling) {
+      ctx.save();
+      ctx.translate(f.x + f.w / 2, f.y + BH / 2); ctx.rotate(f.rot);
+      drawBar(-f.w / 2, -BH / 2, f.w, f.level, 0.85);
+      ctx.restore();
+    }
+    for (const p of particles) { ctx.globalAlpha = Math.max(0, p.life / 50); ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, 4, 4); }
+    ctx.globalAlpha = 1;
+    for (const f of floatTexts) {
+      ctx.globalAlpha = Math.max(0, f.life / 55);
+      ctx.fillStyle = f.perfect ? '#fff7b0' : '#9effa8'; ctx.font = 'bold 20px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText(f.txt, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+    if (state === 'playing' && placed === 0) {
+      ctx.fillStyle = 'rgba(0,0,0,.45)';
+      ctx.fillRect(W / 2 - 140, H * 0.36, 280, 44);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 17px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('Tippen, wenn der Barren passt!', W / 2, H * 0.36 + 22);
+      ctx.textBaseline = 'alphabetic';
+    }
+  }
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min((now - last) / 16.667, 2.5);
+    last = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  reset();
+  updateBalanceUI();
+  showMenu();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
