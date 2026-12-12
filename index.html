@@ -6,6 +6,8 @@
 <title>Aero City</title>
 <meta name="claude:search" content="Aero City is a 3D open-world phone game in the glossy Frutiger Aero style. You walk a bubbly blue figure through a shining glass city with a green dandelion meadow, a turquoise sea with wind turbines and fish, and a giant Earth hanging in the sky. You collect glowing water drops, greet passers-by and visit your own blue aquarium apartment. Touch joystick and swipe camera, like a small mobile exploration game.">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1b86e8">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
@@ -59,6 +61,10 @@ h1{margin:0;font-size:clamp(44px,13vw,64px);line-height:1.02;font-weight:900;let
  background:radial-gradient(circle,rgba(255,255,255,.18),rgba(255,255,255,.4));border:2px solid rgba(255,255,255,.9);box-shadow:0 4px 16px rgba(0,60,150,.3)}
 #joy.on{opacity:1}
 #knob{position:absolute;left:34px;top:34px;width:60px;height:60px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0 10%,#7fe0ff 35%,#1088e0 75%);border:2px solid #fff;box-shadow:0 4px 10px rgba(0,50,140,.4)}
+#sprint{position:absolute;right:calc(114px + var(--sr));bottom:calc(30px + var(--sb));width:70px;height:70px;padding:0;font-size:14px}
+#sprint.on{background:linear-gradient(#fff1a0 0%,#ffc21f 48%,#f29a00 52%,#ffd24a 100%);text-shadow:0 1px 2px rgba(120,60,0,.6);box-shadow:0 0 22px rgba(255,200,40,.85),inset 0 1px 0 #fff}
+#fs{width:46px;height:46px;padding:0;display:grid;place-items:center}
+#fs svg{width:22px;height:22px;position:relative}
 #jump{position:absolute;right:calc(18px + var(--sr));bottom:calc(26px + var(--sb));width:84px;height:84px;padding:0;font-size:15px}
 #act{position:absolute;right:calc(14px + var(--sr));bottom:calc(124px + var(--sb));font-size:17px;max-width:70vw}
 #toast{position:absolute;left:50%;top:calc(184px + var(--st));transform:translate(-50%,-10px);max-width:min(88vw,420px);width:max-content;padding:10px 18px;border-radius:20px;text-align:center;font-size:16px;opacity:0;transition:opacity .3s,transform .3s}
@@ -77,11 +83,11 @@ h1{margin:0;font-size:clamp(44px,13vw,64px);line-height:1.02;font-weight:900;let
     <button id="play" class="gl green" disabled>Lädt …</button>
     <p id="load">Welt wird gebaut …</p>
     <ul class="help">
-      <li>Links ziehen: laufen · ganz ausziehen: rennen</li>
+      <li>Links ziehen: laufen · Sprint-Knopf: rennen</li>
       <li>Rechts wischen: umschauen (Ich-Perspektive)</li>
       <li>Sammle alle 25 Aero-Tropfen und besuch deine Wohnung im weißen Turm</li>
     </ul>
-    <p class="pc">Am PC: WASD laufen · Maus ziehen · Leertaste springen · E benutzen</p>
+    <p class="pc">Am PC: WASD laufen · Shift rennen · Maus ziehen · Leertaste springen · E benutzen</p>
   </div>
 </div>
 <canvas id="c"></canvas>
@@ -92,10 +98,12 @@ h1{margin:0;font-size:clamp(44px,13vw,64px);line-height:1.02;font-weight:900;let
     <div id="place" class="pill glass">Park</div>
     <button id="q" class="gl" data-i>Grafik: Hoch</button>
     <button id="snd" class="gl" data-i aria-label="Ton an oder aus">♪</button>
+    <button id="fs" class="gl" data-i aria-label="Vollbild"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg></button>
   </div>
   <canvas id="map" width="216" height="216"></canvas><div id="mapgl"></div>
   <div id="joy"><div id="knob"></div></div>
   <button id="act" class="gl green" data-i hidden>Betreten</button>
+  <button id="sprint" class="gl" data-i aria-pressed="false">Sprint</button>
   <button id="jump" class="gl" data-i>Sprung</button>
   <div id="toast" class="glass"></div>
 </div>
@@ -108,6 +116,7 @@ h1{margin:0;font-size:clamp(44px,13vw,64px);line-height:1.02;font-weight:900;let
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Lensflare.js"></script>
 
 <script>
 {
@@ -149,11 +158,13 @@ const M=(geo,mat,x=0,y=0,z=0,par)=>{const m=new THREE.Mesh(geo,mat);m.position.s
 
 /* ---------- environment map (glossy reflections) ---------- */
 say('Himmel wird poliert …');await sleep();
-function skyMat(env){return new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{sun:{value:SUN}},
+function skyMat(env){return new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{sun:{value:SUN},t:T},
  vertexShader:'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:`uniform vec3 sun;varying vec3 d;void main(){float h=d.y;vec3 hz=vec3(.82,.95,1.),md=vec3(.33,.72,.98),tp=vec3(.04,.38,.88);
+ fragmentShader:`uniform vec3 sun;uniform float t;varying vec3 d;float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1.,0.)),f.x),mix(hs(i+vec2(0.,1.)),hs(i+1.),f.x),f.y);}float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return s;}
+void main(){float h=d.y;vec3 hz=vec3(.82,.95,1.),md=vec3(.33,.72,.98),tp=vec3(.04,.38,.88);
  vec3 c=mix(hz,md,smoothstep(0.,.28,h));c=mix(c,tp,smoothstep(.28,.95,h));
  ${env?'c=mix(c,vec3(.36,.78,.22),1.-smoothstep(-.1,0.,h));':''}
+ if(h>0.){vec2 uv=d.xz/(h+.12);uv=vec2(uv.x*.5+uv.y*.35,uv.y*1.6-uv.x*.4);float k=fb(uv*vec2(.7,2.6)+vec2(t*.004,0.));k=smoothstep(.5,.82,k)*smoothstep(.03,.3,h)*(1.-smoothstep(.75,1.,h))*.6;c=mix(c,vec3(1.),k);}
  float s=max(dot(d,sun),0.);c+=vec3(1.,.97,.88)*(pow(s,900.)*3.+pow(s,14.)*.35);gl_FragColor=vec4(c,1.);}`})}
 const envScene=new THREE.Scene();
 envScene.add(new THREE.Mesh(new THREE.SphereGeometry(500,32,16),skyMat(true)));
@@ -223,6 +234,11 @@ Object.assign(sun.shadow.camera,{left:-48,right:48,top:48,bottom:-48,near:1,far:
 const skyG=new THREE.Group();scene.add(skyG);
 const dome=new THREE.Mesh(new THREE.SphereGeometry(2600,40,20),skyMat(false));dome.renderOrder=-2;skyG.add(dome);
 const sunSp=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xfffbe6,fog:false,depthWrite:false,blending:THREE.AdditiveBlending}));sunSp.position.copy(SUN).multiplyScalar(2000);sunSp.scale.set(700,700,1);skyG.add(sunSp);
+if(THREE.Lensflare){const hex=cvs(128,128,(g)=>{g.translate(64,64);g.beginPath();for(let i=0;i<6;i++){const a=i/6*TAU;g.lineTo(Math.cos(a)*60,Math.sin(a)*60)}g.closePath();const gr=g.createRadialGradient(0,0,0,0,0,60);gr.addColorStop(0,'rgba(255,255,255,.15)');gr.addColorStop(.8,'rgba(255,255,255,.35)');gr.addColorStop(1,'rgba(255,255,255,.6)');g.fillStyle=gr;g.fill()});
+ const ring=cvs(128,128,(g)=>{const gr=g.createRadialGradient(64,64,40,64,64,62);gr.addColorStop(0,'rgba(255,255,255,0)');gr.addColorStop(.75,'rgba(255,255,255,.5)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,128,128)});
+ const lf=new THREE.Lensflare();lf.addElement(new THREE.LensflareElement(glowTex,520,0,new THREE.Color(0xfff6e0)));
+ [[hex,70,.45,0x7fdcff],[hex,110,.62,0x9fff8a],[ring,180,.8,0x7fd0ff],[hex,55,.95,0xffe08a],[hex,140,1.15,0x6fb8ff],[ring,260,1.4,0xbff0ff]].forEach(([tx,sz,d,c])=>lf.addElement(new THREE.LensflareElement(tx,sz,d,new THREE.Color(c))));
+ lf.position.copy(SUN).multiplyScalar(1900);skyG.add(lf)}
 const earthG=new THREE.Group();earthG.position.set(-230,640,-1700);skyG.add(earthG);
 const earth=new THREE.Mesh(new THREE.SphereGeometry(470,64,48),new THREE.MeshPhongMaterial({map:earthTex,specular:0x88bbee,shininess:30,fog:false,emissive:0x0b3366,emissiveIntensity:.4}));earth.rotation.set(.35,0,.4);earthG.add(earth);
 const ecl=new THREE.Mesh(new THREE.SphereGeometry(477,64,48),new THREE.MeshPhongMaterial({map:ecloudTex,transparent:true,depthWrite:false,fog:false,emissive:0x445566}));earthG.add(ecl);
@@ -467,6 +483,12 @@ const schools=[];
 const BN=46,bubIM=new THREE.InstancedMesh(new THREE.SphereGeometry(1,24,16),fres(0xdff6ff,1.6,1,true,false),BN);bubIM.frustumCulled=false;bubIM.renderOrder=5;scene.add(bubIM);
 const bubs=[];for(let i=0;i<BN;i++)bubs.push({x:0,y:0,z:0,s:1,vy:0,ph:R()*9,pop:0,dead:true});
 
+/* ---------- floating dandelion seeds ---------- */
+const SEEDN=260,seedPos=new Float32Array(SEEDN*3),seedV=[];
+for(let i=0;i<SEEDN;i++){seedPos.set([rr(-30,30),rr(.3,9),rr(-30,30)],i*3);seedV.push([rr(.4,1.2),rr(-.15,.25),rr(.2,.7),rr(0,TAU)])}
+const seedGeo=new THREE.BufferGeometry();seedGeo.setAttribute('position',new THREE.BufferAttribute(seedPos,3));
+const seeds=new THREE.Points(seedGeo,new THREE.PointsMaterial({size:.28,map:cvs(64,64,(g)=>{g.strokeStyle='rgba(255,255,255,.95)';g.lineWidth=1.4;for(let i=0;i<16;i++){const a=-PI/2+(i/15-.5)*2.2;g.beginPath();g.moveTo(32,44);g.lineTo(32+Math.cos(a)*22,44+Math.sin(a)*22);g.stroke()}g.beginPath();g.moveTo(32,44);g.lineTo(32,60);g.stroke();const gr=g.createRadialGradient(32,30,0,32,30,26);gr.addColorStop(0,'rgba(255,255,255,.5)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,64,64)}),transparent:true,depthWrite:false}));
+seeds.frustumCulled=false;scene.add(seeds);
 /* ---------- characters ---------- */
 const blobTex=cvs(64,64,(g)=>{const gr=g.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,'rgba(0,40,90,.45)');gr.addColorStop(1,'rgba(0,40,90,0)');g.fillStyle=gr;g.fillRect(0,0,64,64)});
 function buddy(color){const g=new THREE.Group(),m=gm(color,.2,{shininess:160}),inner=new THREE.Group();g.add(inner);
@@ -649,13 +671,20 @@ padEl.addEventListener('wheel',e=>{dist=clamp(dist+e.deltaY*.01,3,14)},{passive:
 addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'){jumpReq=true;e.preventDefault()}if(e.code==='KeyE'&&near)near.fn()});
 addEventListener('keyup',e=>{keys[e.code]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+let sprintOn=false,runF=0,lastRunF=0;const sb=$('#sprint');sb.addEventListener('pointerdown',e=>{e.preventDefault();sprintOn=!sprintOn;sb.classList.toggle('on',sprintOn);sb.setAttribute('aria-pressed',sprintOn)});
+const fsEl=()=>D.fullscreenElement||D.webkitFullscreenElement;
+function fsHelp(){toast('Auf dem iPhone: Seite in Safari öffnen, Teilen tippen, „Zum Home-Bildschirm“ wählen und das Spiel von dort starten.',7)}
+function goFull(quiet){const el=D.documentElement,req=el.requestFullscreen||el.webkitRequestFullscreen;if(!req){if(!quiet)fsHelp();return}
+ try{const r=req.call(el,{navigationUI:'hide'});if(r&&r.catch)r.catch(()=>{if(!quiet)fsHelp()})}catch(e){if(!quiet)fsHelp()}}
+$('#fs').addEventListener('click',()=>{if(fsEl()){const x=D.exitFullscreen||D.webkitExitFullscreen;try{x.call(D)}catch(e){}}else goFull(false)});
+D.addEventListener('fullscreenchange',()=>setTimeout(resize,100));D.addEventListener('webkitfullscreenchange',()=>setTimeout(resize,100));
 const jb=$('#jump');jb.addEventListener('pointerdown',e=>{e.preventDefault();jumpReq=true});
 const actB=$('#act');let near=null;actB.addEventListener('click',()=>{if(near)near.fn()});
 
 function go(w){fade(()=>{where=w;if(w==='in'){IN.add(player);P.pos.set(5,0,4.3);yaw=0;pitch=0;$('#map').hidden=$('#mapgl').hidden=true;toast('Willkommen zu Hause!')}
  else{scene.add(player);P.pos.set(HOME.x+9.5,0,HOME.z);yaw=-PI/2;pitch=.05;$('#map').hidden=$('#mapgl').hidden=false}snap=true;P.vy=0})}
 
-function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);try{if(composer){composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(w,h)}}catch(e){}camera.aspect=w/h;camera.fov=w<h?78:64;camera.updateProjectionMatrix();if(joy.id===null)joyHome()}
+function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);try{if(composer){composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(w,h)}}catch(e){}camera.aspect=w/h;camera.fov=(w<h?78:64)+runF*8;camera.updateProjectionMatrix();if(joy.id===null)joyHome()}
 addEventListener('resize',resize);resize();
 
 /* ---------- post-processing & quality ---------- */
@@ -664,7 +693,9 @@ try{const q=localStorage.getItem('aerocity-q');if(q!==null){Q=clamp(+q,0,2);manu
 try{if(THREE.EffectComposer&&THREE.UnrealBloomPass){const sz=renderer.getDrawingBufferSize(new THREE.Vector2());
  const rt=renderer.capabilities.isWebGL2?new THREE.WebGLMultisampleRenderTarget(sz.x,sz.y,{format:THREE.RGBAFormat}):undefined;
  composer=new THREE.EffectComposer(renderer,rt);rpass=new THREE.RenderPass(scene,camera);composer.addPass(rpass);
- composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(sz.x,sz.y),.38,.4,.985))}}catch(e){composer=null}
+ composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(sz.x,sz.y),.42,.45,.97));
+ if(THREE.ShaderPass)composer.addPass(new THREE.ShaderPass({uniforms:{tDiffuse:{value:null}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:'uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);vec3 col=c.rgb;float l=dot(col,vec3(.299,.587,.114));col=mix(vec3(l),col,1.16);col=(col-.5)*1.06+.52;float v=1.-smoothstep(.45,1.,length(vUv-.5)*1.2);col*=mix(.8,1.,v);col+=vec3(.0,.02,.05)*(1.-vUv.y);gl_FragColor=vec4(col,c.a);}'}))}}catch(e){composer=null}
 function draw(sc){if(composer&&Q===2){rpass.scene=sc;composer.render()}else renderer.render(sc,camera)}
 function setQ(q,manual){Q=q;grassGeo.instanceCount=[24000,44000,70000][q];renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,[1,1.5,2][q]));resize();$('#q').textContent='Grafik: '+['Leicht','Mittel','Hoch'][q];if(manual){manualQ=true;try{localStorage.setItem('aerocity-q',q)}catch(e){}}}
 $('#q').addEventListener('click',()=>setQ((Q+2)%3,true));
@@ -694,9 +725,9 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min((now-last)/10
  if(!started){const a=t*.05;camera.position.set(Math.sin(a)*60,22+Math.sin(t*.2)*4,40+Math.cos(a)*40);camera.lookAt(0,30,-120);skyG.position.copy(camera.position);grassMat.uniforms.cp.value.copy(camera.position);animWorld(dt,t);draw(scene);return}
  /* input */
  let ix=joy.x,iy=joy.y;if(keys.KeyW||keys.ArrowUp)iy+=1;if(keys.KeyS||keys.ArrowDown)iy-=1;if(keys.KeyA||keys.ArrowLeft)ix-=1;if(keys.KeyD||keys.ArrowRight)ix+=1;
- const mag=Math.min(Math.hypot(ix,iy),1);const run=keys.ShiftLeft||keys.ShiftRight||Math.hypot(joy.x,joy.y)>.93;
+ const mag=Math.min(Math.hypot(ix,iy),1);const run=sprintOn||keys.ShiftLeft||keys.ShiftRight;
  const fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);let mx=fx*iy+rx*ix,mz=fz*iy+rz*ix;const ml=Math.hypot(mx,mz);
- const sp=(run?10.5:5.5)*mag;
+ const sp=(run?12.5:5.2)*mag;runF+=((run&&ml>.01?1:0)-runF)*Math.min(1,dt*5);if(Math.abs(runF-lastRunF)>.01){lastRunF=runF;resize()}
  if(ml>.01){mx/=ml;mz/=ml;P.pos.x+=mx*sp*dt;P.pos.z+=mz*sp*dt;P.face+=angDiff(Math.atan2(mx,mz),P.face)*Math.min(1,dt*12);P.walk+=dt*sp*1.6;
   }
  if(jumpReq&&P.ground){P.vy=9;P.ground=false;sfx('jump')}jumpReq=false;
@@ -724,6 +755,8 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min((now-last)/10
  perf(dt)}
 
 function animWorld(dt,t){
+ {const cx=started?P.pos.x:camera.position.x,cz=started?P.pos.z:camera.position.z;for(let i=0;i<SEEDN;i++){const v=seedV[i],k=i*3;seedPos[k]+=(v[0]+Math.sin(t*.8+v[3])*.4)*dt;seedPos[k+1]+=(v[1]+Math.sin(t*1.3+v[3])*.2)*dt;seedPos[k+2]+=(v[2]+Math.cos(t*.6+v[3])*.3)*dt;
+  if(seedPos[k]-cx>30)seedPos[k]-=60;if(seedPos[k]-cx<-30)seedPos[k]+=60;if(seedPos[k+2]-cz>30)seedPos[k+2]-=60;if(seedPos[k+2]-cz<-30)seedPos[k+2]+=60;if(seedPos[k+1]>10)seedPos[k+1]=.3;if(seedPos[k+1]<.2)seedPos[k+1]=9}seedGeo.attributes.position.needsUpdate=true}
  earth.rotation.y+=dt*.01;ecl.rotation.y+=dt*.014;landmarkGlobe.rotation.y+=dt*.25;arrow.position.y=6.8+Math.sin(t*2.5)*.35;arrow.rotation.y+=dt*1.5;
  const pa=t*.03;plane.position.set(Math.cos(pa)*480,190,-200+Math.sin(pa)*480);plane.rotation.set(0,-pa,-.25);
  jet.scale.set(1+Math.sin(t*8)*.06,1+Math.sin(t*5)*.08,1);
@@ -757,7 +790,7 @@ function animIn(dt,t){
 if(location.hash==='#dev')window.__dev={P,go,set:(y,p)=>{yaw=y;pitch=p}};
 say('Fertig!');const pb=$('#play');pb.disabled=false;pb.textContent='Spielen';$('#start').classList.add('ready');requestAnimationFrame(frame);
 if(got.size)say(`Weiter geht's: ${got.size} von ${TOTAL} Tropfen gesammelt`);
-pb.addEventListener('click',()=>{audioInit();fade(()=>{$('#start').hidden=true;$('#hud').hidden=false;started=true;snap=true;resize();
+pb.addEventListener('click',()=>{audioInit();goFull(true);fade(()=>{$('#start').hidden=true;$('#hud').hidden=false;started=true;snap=true;resize();
  toast('Finde die Aero-Tropfen! Deine Wohnung ist im weißen Turm links.',5)})});
 }
 
