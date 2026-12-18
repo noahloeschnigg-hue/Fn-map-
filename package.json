@@ -1,0 +1,29 @@
+{
+  "name": "vespera",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/noahloeschnigg-hue/Fn-map-.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/noahloeschnigg-hue/Fn-map-/issues"
+  },
+  "homepage": "https://github.com/noahloeschnigg-hue/Fn-map-#readme",
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.4"
+  },
+  "type": "module"
+}
